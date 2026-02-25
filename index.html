@@ -777,9 +777,17 @@
     }
 
     async function generateDebate() {
-      // 1. Get product idea
-      const productIdea = document.getElementById('productIdea').value.trim();
-      console.log('[generateDebate] Product idea:', productIdea ? productIdea.substring(0, 80) + '...' : '(empty)');
+      // 1. Get and sanitize product idea
+      const rawIdea = document.getElementById('productIdea').value;
+      const productIdea = sanitizeProductIdea(rawIdea);
+      const truncated = rawIdea.length > MAX_PRODUCT_IDEA_LENGTH;
+
+      if (truncated) {
+        document.getElementById('productIdea').value = productIdea;
+        updateCharacterCount();
+      }
+
+      console.log('[generateDebate] Product idea:', productIdea ? productIdea.substring(0, 80) + '...' : '(empty)', truncated ? '(truncated)' : '');
 
       // 2. Collect persona names and perspectives
       const personaCards = document.querySelectorAll('.persona-card');
@@ -793,36 +801,28 @@
 
       // 3. Validate product idea
       if (!productIdea) {
-        updateStatus('Please enter a product idea', 'error');
-        console.log('[generateDebate] Validation failed: product idea empty');
+        showError('Please enter a product idea');
         return;
       }
 
       // 4. Validate all persona names
       const missingNames = personas.filter(function(p) { return !p.name; });
       if (missingNames.length > 0) {
-        updateStatus('Please fill in all persona names', 'error');
-        console.log('[generateDebate] Validation failed: missing persona names');
+        showError('Please fill in all persona names');
         return;
       }
 
       // 5. Disable button, show loading
       setLoading(true);
 
-      // 6. Build the debate prompt
+      // 6. Build the debate prompt (use concatenation to avoid injection)
       const personasBlock = personas.map(function(p) {
         let line = '- ' + p.name;
         if (p.perspective) line += ': ' + p.perspective;
         return line;
       }).join('\n');
 
-      const prompt = `Generate a realistic debate among 5 personas about this product idea:
-
-PRODUCT IDEA:
-${productIdea}
-
-PERSONAS (name and optional perspective):
-${personasBlock}
+      const prompt = 'Generate a realistic debate among 5 personas about this product idea:\n\nPRODUCT IDEA:\n' + productIdea + '\n\nPERSONAS (name and optional perspective):\n' + personasBlock + `
 
 Instructions:
 - Generate an 8-10 message debate where these personas discuss the product idea
